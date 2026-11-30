@@ -24,7 +24,8 @@ use Neos\Flow\Annotations as Flow;
  * The workspace the agent reviews against and hands its work over to follows the base of its own
  * workspace, which is what SharedWorkspaceContextFactory resolves. The agent can therefore only
  * ever address the shared review workspace or one of its topic workspaces - the rebase refuses
- * every other workspace.
+ * every other workspace. That rule lives in AgentWorkspaceAccessService, which the list-workspaces
+ * tool reports as well, so that the two cannot drift apart.
  */
 #[Flow\Proxy(false)]
 class TopicWorkspaceCapabilities
@@ -33,6 +34,7 @@ class TopicWorkspaceCapabilities
         protected TopicWorkspaceService $topicWorkspaceService,
         protected SharedWorkspaceContextFactory $sharedWorkspaceContextFactory,
         protected AgentWorkspaceResolver $agentWorkspaceResolver,
+        protected AgentWorkspaceAccessService $agentWorkspaceAccessService,
         protected WorkspaceRepository $workspaceRepository,
         protected PublishingServiceInterface $publishingService,
     ) {
@@ -189,27 +191,7 @@ class TopicWorkspaceCapabilities
             throw new \RuntimeException(\sprintf('There is no workspace named "%s".', $workspaceName));
         }
 
-        if ($targetWorkspace->getName() === $personalWorkspace->getName()) {
-            throw new \RuntimeException('Your own workspace cannot be based on itself.');
-        }
-
-        if ($targetWorkspace->getName() === SharedWorkspaceContextFactory::LIVE_WORKSPACE) {
-            throw new \RuntimeException(
-                'Your own workspace cannot be based on "live": the agent never works on the live workspace, a human'
-                . ' publishes it.'
-            );
-        }
-
-        $sharedWorkspaceName = $this->sharedWorkspaceContextFactory->getSharedWorkspaceName();
-        if ($targetWorkspace->getName() !== $sharedWorkspaceName
-            && !$this->sharedWorkspaceContextFactory->isTopicWorkspace($targetWorkspace)) {
-            throw new \RuntimeException(\sprintf(
-                'Your own workspace can only be based on the shared review workspace "%s" or on one of its topic'
-                . ' workspaces - "%s" is neither.',
-                $sharedWorkspaceName,
-                $targetWorkspace->getName()
-            ));
-        }
+        $this->agentWorkspaceAccessService->assertMayBaseOn($targetWorkspace, $personalWorkspace);
 
         $previousBaseWorkspace = $personalWorkspace->getBaseWorkspace();
         if ($previousBaseWorkspace instanceof Workspace

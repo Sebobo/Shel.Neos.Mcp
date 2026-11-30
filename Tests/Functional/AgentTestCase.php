@@ -83,6 +83,15 @@ abstract class AgentTestCase extends FunctionalTestCase
     protected Workspace $agentWorkspace;
     protected Workspace $otherUserWorkspace;
 
+    /**
+     * The site of the tests.
+     *
+     * Every context of the tests names it, because a context without a site falls back to the
+     * default site of the installation - and the installation names a site that does not exist
+     * in a test database.
+     */
+    protected Site $site;
+
     protected User $agentUser;
     protected User $otherUser;
 
@@ -159,6 +168,7 @@ abstract class AgentTestCase extends FunctionalTestCase
             $context = $this->contextFactory->create([
                 'workspaceName' => $this->otherUserWorkspace->getName(),
                 'dimensions' => $this->dimensions(),
+                'currentSite' => $this->site,
             ]);
             $siteNode = $context->getNode('/sites/' . $this->siteNodeName);
             self::assertNotNull($siteNode);
@@ -239,6 +249,8 @@ abstract class AgentTestCase extends FunctionalTestCase
         $domain->setActive(true);
         $this->domainRepository->add($domain);
         $site->setPrimaryDomain($domain);
+
+        $this->site = $site;
     }
 
     /**
@@ -254,6 +266,7 @@ abstract class AgentTestCase extends FunctionalTestCase
             $liveContext = $this->contextFactory->create([
                 'workspaceName' => 'live',
                 'dimensions' => $this->dimensions(),
+                'currentSite' => $this->site,
             ]);
             $rootNode = $liveContext->getRootNode();
 
@@ -339,6 +352,7 @@ abstract class AgentTestCase extends FunctionalTestCase
         $context = $this->contextFactory->create([
             'workspaceName' => $workspace->getName(),
             'dimensions' => $this->dimensions(),
+            'currentSite' => $this->site,
         ]);
 
         return $context->getNode($this->documentPath());

@@ -110,8 +110,33 @@ for the use cases of the installation. The ones that pay off in practice:
 The agent addresses its own workspace with the regular read and write tools. It cannot
 address the live workspace or the workspace of another agent.
 
-The editors of the installation keep working the way they did: they review the changes in
-the shared review workspace and publish them to live themselves.
+### The workspaces the agent may see
+
+The `list-workspaces` capability tells the agent which workspaces exist and which of them it may
+work in. It lists every workspace the user role of the agent may see - the internal workspaces
+(the shared review workspace and the topic workspaces are internal workspaces) and the
+workspaces of the Neos user the agent is assigned to - with the title and the description of
+each one, and never the live workspace.
+
+Every entry says whether the agent may read the content of the workspace and whether it may
+work in it, that is, whether it may base its own workspace on it. Only the shared review
+workspace and its topic workspaces are workspaces the agent may work in; the reason is part of
+every entry, so the agent does not have to guess why a workspace is refused.
+
+The identity the visibility is checked against is the Neos user the agent is assigned to, not
+the account the agent authenticates with: the account is a token without a Neos user, and a check
+against it would keep the agent from seeing even its own personal workspace.
+
+The personal workspace of another user is closed: the privilege that would open it is granted
+to nobody in Neos. It is in the list only when it has no owner, because a workspace without an
+owner is shared with every editor - that is the rule the workspace module applies, and the
+listing follows it.
+
+**The workspace module is optional.** The private workspaces that the user of the agent has been
+given access to are known to the workspace module only, so they are listed when that module is
+installed and skipped when it is not; the listing then reports `workspaceSharingKnown: false`,
+and the agent knows that the list may be incomplete. The package suggests the module in its
+`composer.json` and does not require it.
 
 ## Installation
 
@@ -343,6 +368,7 @@ The capabilities of this package:
 | `upload-asset` | upload a file into the media collection |
 | `CreateNodeAggregateWithNode`, `SetNodeProperties`, `SetNodeReferences`, `BulkWriting`, `MoveNode` | write content |
 | `ListUnpublishedChanges` | what the agent has changed in its own workspace |
+| `list-workspaces` | the workspaces the agent may see, and the ones it may work in |
 | `DiscardChanges` | revert the changes of the agent |
 | `RemoveNode` | remove content the agent has created |
 | `PublishOwnWorkspace` | the hand-over into the shared review workspace |
@@ -506,7 +532,13 @@ What they hold:
 - the agent may **not** reach its own workspace without the assignment of the agent to a user,
 - a capability that is not granted is not visible to the agent,
 - no capability switches the authorization checks off,
+- the listing of the workspaces holds the shared review workspace, the topic workspaces and the own workspace, and leaves out the live workspace,
+- the listing works without the workspace module as well - the check that depends on it is switched off,
 - the preview of the own workspace and the preview of the review workspace name the workspace they render and carry no credential.
+
+The fixture of the tests creates a site of its own and names it in every context it builds: a
+context without a site falls back to the default site of the installation, and the name it is
+configured under does not exist in a test database.
 
 A new capability is a class with an `#[McpTool]` attribute in `Classes/Domain`. It is
 discovered automatically, and it gets a privilege target

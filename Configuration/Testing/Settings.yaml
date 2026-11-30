@@ -11,3 +11,11 @@ Neos:
     aop:
       globalObjects:
         userInformation: Shel\Neos\Mcp\Security\AgentAwareUserService
+
+Shel:
+  Neos:
+    Mcp:
+      agent:
+        # The shared review workspace of the tests: the internal workspace the agent hands its
+        # work over to. It is the workspace "shared-review" the test case creates.
+        sharedWorkspace: shared-review

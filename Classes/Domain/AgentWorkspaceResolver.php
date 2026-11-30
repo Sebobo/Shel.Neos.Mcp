@@ -7,6 +7,7 @@ namespace Shel\Neos\Mcp\Domain;
 use Neos\ContentRepository\Domain\Model\Workspace;
 use Neos\ContentRepository\Domain\Repository\WorkspaceRepository;
 use Neos\Flow\Annotations as Flow;
+use Neos\Neos\Domain\Model\User;
 use Neos\Neos\Domain\Service\UserService;
 use Neos\Neos\Utility\User as UserUtility;
 use Shel\Neos\Mcp\Domain\Repository\AgentAssignmentRepository;
@@ -60,6 +61,24 @@ class AgentWorkspaceResolver
         }
 
         return $this->userService->getUsername($agentAssignment->user);
+    }
+
+    /**
+     * The Neos user the calling agent is assigned to, or NULL if the agent is not assigned
+     * to a user.
+     *
+     * This is the identity the workspace rules have to be checked against: the agent
+     * authenticates with a token, so the current account has no Neos user of its own and
+     * every check against the current user would come out wrong.
+     */
+    public function getAssignedUser(): ?User
+    {
+        $agentAssignment = $this->agentAssignmentRepository->findOneByCurrentAccount();
+        if (!$agentAssignment) {
+            return null;
+        }
+
+        return $agentAssignment->user;
     }
 
     public function getWorkspace(): Workspace

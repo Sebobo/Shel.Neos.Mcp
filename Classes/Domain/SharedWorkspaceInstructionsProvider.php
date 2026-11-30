@@ -19,6 +19,7 @@ final class SharedWorkspaceInstructionsProvider implements InstructionsProvider
     public function __construct(
         protected AgentWorkspaceResolver $agentWorkspaceResolver,
         protected SharedWorkspaceContextFactory $sharedWorkspaceContextFactory,
+        protected AgentWorkspaceAccessService $agentWorkspaceAccessService,
     ) {
     }
 
@@ -56,6 +57,8 @@ final class SharedWorkspaceInstructionsProvider implements InstructionsProvider
             ? 'You are not working on a topic at the moment.'
             : \sprintf('You are working on the topic workspace "%s".', $topicWorkspaceName);
 
+        $workableWorkspaces = $this->workableWorkspacesDescription();
+
         return 'You work in two workspaces, and the difference matters:
             ' . $workspaceDescription . ' All of your regular read and write tools (find-children, find-descendants,
             find-subtree, BulkWriting, CreateNodeAggregateWithNode, SetNodeProperties, SetNodeReferences) address your
@@ -74,6 +77,10 @@ final class SharedWorkspaceInstructionsProvider implements InstructionsProvider
               the topic, not in the middle of it: your own unpublished changes stay in your workspace, but they are
               relative to the new base from now on, and content that only existed in the previous base is no longer
               part of your view.
+            - To see which workspaces exist, call list-workspaces: it lists every workspace your user role may see and
+              marks the ones you may base your own workspace on, with the reason for every entry. '
+            . $workableWorkspaces
+            . '
             - Do the work in your own workspace, and hand it over when a coherent unit is really done - one finished
               page, say, not every single node edit. Humans review what lands there, so a package should be
               something they can judge as a whole.
@@ -118,5 +125,31 @@ final class SharedWorkspaceInstructionsProvider implements InstructionsProvider
               share the token with anyone.
             You never publish into the live workspace, and you never publish into a workspace you are not based on.
             The only publish you can do is into the workspace you are based on; a human decides whether it goes live.';
+    }
+
+    /**
+     * The names of the workspaces the agent may base its own workspace on.
+     *
+     * The list is what the list-workspaces tool reports, so that the agent knows the topic
+     * workspaces that exist without having to guess their names.
+     */
+    private function workableWorkspacesDescription(): string
+    {
+        try {
+            $names = [];
+            foreach ($this->agentWorkspaceAccessService->getVisibleWorkspaces() as $workspace) {
+                if ($this->agentWorkspaceAccessService->mayWorkIn($workspace)) {
+                    $names[] = '"' . $workspace->getName() . '"';
+                }
+            }
+        } catch (\Throwable) {
+            return 'The list of the workspaces you may work in could not be resolved.';
+        }
+
+        if ($names === []) {
+            return 'There is no workspace you may work in at the moment.';
+        }
+
+        return 'The workspaces you may work in are: ' . \implode(', ', $names) . '.';
     }
 }

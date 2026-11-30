@@ -118,6 +118,11 @@ roles:
       - privilegeTarget: 'Shel.Neos.Mcp:Capability.Tool.find-descendants-in-shared-workspace'
         permission: GRANT
 
+      # The workspaces the agent may see and work in. It only reads, so an agent that may look at
+      # the content may look at the workspaces around it.
+      - privilegeTarget: 'Shel.Neos.Mcp:Capability.Tool.list-workspaces'
+        permission: GRANT
+
       # The preview of a document: the rendered page of the workspace the agent works in. It only
       # reads, so an agent that may look at the content may look at how it is rendered.
       - privilegeTarget: 'Shel.Neos.Mcp:Capability.Tool.PreviewDocument'

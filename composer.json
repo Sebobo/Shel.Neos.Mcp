@@ -27,6 +27,9 @@
         "mcp/sdk": "^0.7.0",
         "sitegeist/pandora": "*"
     },
+    "suggest": {
+        "shel/neos-workspace-module": "Adds the private workspaces that the user of the agent has been given access to to the list-workspaces listing. Without it, only the workspaces of Neos itself are known and the listing says so."
+    },
     "conflict": {
         "sitegeist/slopmachine": "*"
     },
