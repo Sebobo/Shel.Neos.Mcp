@@ -56,11 +56,14 @@ class ContentRepositoryStructureCapabilities
         )]
         array $command,
     ): array {
-        $contentContext = $this->contentContextFactory->getWritingContentContext(
-            $command['originDimensionSpacePoint']
-        );
         $result = [];
         try {
+            // Inside the try, because the dimension space point is resolved here: a point this
+            // installation does not allow has to be reported like any other rejected command,
+            // not as an error of the tool call.
+            $contentContext = $this->contentContextFactory->getWritingContentContext(
+                $command['originDimensionSpacePoint']
+            );
             $node = $this->requireNode($contentContext, $command['nodeAggregateId']);
             $newParent = $this->requireNode($contentContext, $command['newParentNodeAggregateId']);
 

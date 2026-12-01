@@ -7,7 +7,11 @@ namespace Shel\Neos\Mcp\Domain;
 final class SchemaLibrary
 {
     /**
-     * A dimension space point, e.g. {"language":"de"}.
+     * A dimension space point, e.g. {"language":"<dimensionValue>"}.
+     *
+     * The value is one of the points the dimensionspace tool reports - the placeholder stands
+     * for it, because the values are a property of the installation and a made up one is
+     * rejected with an error that names the points you can use.
      *
      * The array branch of the type is what the MCP SDK hands the validator: the request body is
      * decoded with json_decode(assoc: true), which maps an empty JSON object and an empty JSON
@@ -73,8 +77,9 @@ final class SchemaLibrary
             The initialPropertyValues are validated against the validators the node type declares for those properties before anything is created: a value that violates one is rejected with a message naming the property and the limit, and no node is created.
             Returns the nodeAggregateId and nodeName of the created node as well as the nodeAggregateIds of the tethered descendants that were created additionally.
             Property values can be stored differently than requested, because a node type or a Neos signal may adjust a value while it is being set. The best known case is uriPathSegment, which Neos makes unique among the sibling documents of a node, counting removed siblings as well, so it can come back with a numeric suffix. When a value differs the response carries a message naming each difference and an effectivePropertyValues map of the values that were actually stored; success stays true, because the write did happen and a retry would create a duplicate.
+            The originDimensionSpacePoint has to be one of the points the dimensionspace tool reports - the placeholder in the example stands for the value of such a point. A point this installation does not allow is rejected with an error that names the points you can use, and nothing is created.
             Example:
-                {"commands":[{"type":"CreateNodeAggregateWithNode","nodeTypeName":"Acme.Site:Document.WebPage","parentNodeAggregateId":"27ad5d9d-e8e9-4e91-aa16-e1e8719e2f37","originDimensionSpacePoint":{"language":"de"},"initialPropertyValues":{"title":"My title","uriPathSegment":"my-title"}}]}',
+                {"commands":[{"type":"CreateNodeAggregateWithNode","nodeTypeName":"Acme.Site:Document.WebPage","parentNodeAggregateId":"27ad5d9d-e8e9-4e91-aa16-e1e8719e2f37","originDimensionSpacePoint":{"language":"<dimensionValue>"},"initialPropertyValues":{"title":"My title","uriPathSegment":"my-title"}}]}',
         'properties' => [
             'type' => [
                 'type' => 'string',

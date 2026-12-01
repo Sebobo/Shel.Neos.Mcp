@@ -14,12 +14,16 @@ namespace Shel\Neos\Mcp\Domain;
 final class McpSchemaLibrary
 {
     /**
-     * A dimension space point, e.g. {"language":"de"}.
+     * A dimension space point, e.g. {"language":"<dimensionValue>"}.
      *
-     * This installation runs without content dimensions, so an empty object is a valid and
-     * complete value here - but the capabilities always accept the object shape the
-     * `dimensionspace` tool hands out rather than the url encoded JSON string the read-only
-     * resources use in their URI templates.
+     * The value is one of the points the dimensionspace tool reports - the placeholder stands
+     * for it, because the values are a property of the installation.
+     *
+     * An installation without content dimensions has exactly one point - the empty object -
+     * and that one is a valid and complete value here. An installation with dimensions has
+     * one point per combination of their values, and only those are valid. The capabilities
+     * always accept the object shape the `dimensionspace` tool hands out rather than the url
+     * encoded JSON string the read-only resources use in their URI templates.
      *
      * The array branch of the type is what the MCP SDK hands the validator: the request body is
      * decoded with json_decode(assoc: true), which maps an empty JSON object and an empty JSON

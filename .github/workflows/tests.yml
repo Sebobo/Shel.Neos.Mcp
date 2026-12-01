@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main]
 
+env:
+  PACKAGE_FOLDER: Shel.Neos.Mcp
+
 jobs:
   codestyle:
     runs-on: ubuntu-latest
@@ -41,3 +44,67 @@ jobs:
 
       - name: PHPStan
         run: bin/phpstan analyse -c phpstan.neon
+
+  functional-tests:
+    env:
+      FLOW_CONTEXT: Testing
+      FLOW_FOLDER: ../flow-base-distribution
+
+    runs-on: ubuntu-latest
+    name: 'PHP functional tests'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php-versions: ['8.3', '8.4']
+        flow-versions: ['8.4']
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set package branch name
+        run: echo "PACKAGE_TARGET_VERSION=${GITHUB_BASE_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_ENV
+        working-directory: .
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: mbstring, xml, json, zlib, iconv, intl, pdo_sqlite, mysql
+          ini-values: opcache.fast_shutdown=0
+
+      - name: Cache dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.composer/cache
+          key: dependencies-composer-${{ hashFiles('composer.json') }}
+
+      - name: Prepare Flow distribution
+        run: |
+          git clone https://github.com/neos/flow-base-distribution.git -b ${{ matrix.flow-versions }} ${FLOW_FOLDER}
+          cd ${FLOW_FOLDER}
+          composer require --no-update --no-interaction phpunit/phpunit:"^11.0"
+          # The tests of this package work with sites and with the users of Neos, and the base
+          # distribution is a Flow distribution without Neos - so Neos has to be added.
+          composer require --no-update --no-interaction neos/neos:"~8.4.0"
+          # The MCP server itself is not on packagist, and the repositories of a dependency are
+          # not used - so the distribution needs to know where to find it.
+          composer config repositories.sitegeist '{ "type": "vcs", "url": "https://github.com/sitegeist/Sitegeist.Pandora.git" }'
+          composer require --no-update --no-interaction sitegeist/pandora:"dev-main as 1.0.0"
+
+          git -C ../${{ env.PACKAGE_FOLDER }} checkout -b build
+          composer config repositories.package '{ "type": "path", "url": "../${{ env.PACKAGE_FOLDER }}", "options": { "symlink": false } }'
+          composer require --no-update --no-interaction shel/neos-mcp:"dev-build as dev-${PACKAGE_TARGET_VERSION}"
+
+      - name: Composer Install
+        run: |
+          cd ${FLOW_FOLDER}
+          composer install --no-interaction --no-progress
+
+      - name: Run Functional tests
+        run: |
+          cd ${FLOW_FOLDER}
+          ls -la Packages
+          ls -la Packages/Application
+          ls -la Packages/Application/${{ env.PACKAGE_FOLDER }}
+          bin/phpunit --colors -c Build/BuildEssentials/PhpUnit/FunctionalTests.xml Packages/Application/${{ env.PACKAGE_FOLDER }}/Tests/Functional/

@@ -70,40 +70,57 @@ class SharedWorkspaceRemovalCapabilities
         )]
         array $nodeAggregateIds,
         #[Schema(
-            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions.',
+            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions. An omitted point is the empty point, so it only works for an installation without content dimensions - everywhere else it is answered with an error that names the points you can use, and nothing is removed.',
         )]
         array $dimensionSpacePoint = [],
     ): array {
         $result = [];
-        $workspaceName = $this->sharedWorkspaceContextFactory->getWorkspaceName();
-        $workspace = $this->sharedWorkspaceContextFactory->getWorkspace();
+        $workspaceName = null;
 
-        $contentContext = $this->sharedWorkspaceContextFactory
-            ->getWritingContentContext($dimensionSpacePoint);
+        try {
+            // Inside the try, because the workspace and the dimension space point are resolved
+            // here: a point this installation does not allow has to be reported like a refused
+            // removal, not as an error of the tool call.
+            $workspaceName = $this->sharedWorkspaceContextFactory->getWorkspaceName();
+            $workspace = $this->sharedWorkspaceContextFactory->getWorkspace();
 
-        foreach ($nodeAggregateIds as $nodeAggregateId) {
-            try {
-                $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
-                if (!$node instanceof Node) {
-                    throw new \RuntimeException(
-                        \sprintf(
-                            'No node found for nodeAggregateId %s in the shared review workspace. Nodes you'
-                            . ' created in your own workspace do not exist there.',
-                            $nodeAggregateId
-                        )
-                    );
+            $contentContext = $this->sharedWorkspaceContextFactory
+                ->getWritingContentContext($dimensionSpacePoint);
+
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
+                try {
+                    $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
+                    if (!$node instanceof Node) {
+                        throw new \RuntimeException(
+                            \sprintf(
+                                'No node found for nodeAggregateId %s in the shared review workspace. Nodes you'
+                                . ' created in your own workspace do not exist there.',
+                                $nodeAggregateId
+                            )
+                        );
+                    }
+                    NodeRemoval::assertRemovable($node, $workspace);
+                    $path = $node->getPath();
+                    $nodeTypeName = $node->getNodeTypeName();
+                    $node->remove();
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'path' => $path,
+                        'nodeTypeName' => $nodeTypeName,
+                        'success' => true,
+                    ];
+                } catch (\Throwable $exception) {
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'success' => false,
+                        'message' => $exception->getMessage(),
+                    ];
                 }
-                NodeRemoval::assertRemovable($node, $workspace);
-                $path = $node->getPath();
-                $nodeTypeName = $node->getNodeTypeName();
-                $node->remove();
-                $result[] = [
-                    'nodeAggregateId' => $nodeAggregateId,
-                    'path' => $path,
-                    'nodeTypeName' => $nodeTypeName,
-                    'success' => true,
-                ];
-            } catch (\Throwable $exception) {
+            }
+        } catch (\Throwable $exception) {
+            // Nothing was removed: every requested node is reported as failed with the reason,
+            // so that the caller learns which ones it has to send again.
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
                 $result[] = [
                     'nodeAggregateId' => $nodeAggregateId,
                     'success' => false,

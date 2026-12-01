@@ -216,32 +216,50 @@ class AgentWorkspaceCapabilities
         )]
         array $nodeAggregateIds,
         #[Schema(
-            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions. Both the object form and the URL-encoded JSON string form are accepted.',
+            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions. Both the object form and the URL-encoded JSON string form are accepted. An omitted point is the empty point, so it only works for an installation without content dimensions - everywhere else it is answered with an error that names the points you can use, and nothing is removed or reverted.',
         )]
         string|array $dimensionSpacePoint = [],
     ): array {
-        $contentContext = $this->contentContextFactory->getWritingContentContext(MCPContentContextFactory::decodeDimensionSpacePoint($dimensionSpacePoint));
-        $workspace = $this->agentWorkspaceResolver->getWorkspace();
         $result = [];
+        $workspaceName = null;
 
-        foreach ($nodeAggregateIds as $nodeAggregateId) {
-            try {
-                $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
-                if (!$node instanceof Node) {
-                    throw new \RuntimeException(
-                        \sprintf('No node found for nodeAggregateId %s.', $nodeAggregateId)
-                    );
+        try {
+            // Inside the try, because the workspace and the dimension space point are resolved
+            // here: a point this installation does not allow has to be reported like a refused
+            // removal, not as an error of the tool call.
+            $workspaceName = $this->agentWorkspaceResolver->getWorkspaceName();
+            $contentContext = $this->contentContextFactory->getWritingContentContext(MCPContentContextFactory::decodeDimensionSpacePoint($dimensionSpacePoint));
+            $workspace = $this->agentWorkspaceResolver->getWorkspace();
+
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
+                try {
+                    $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
+                    if (!$node instanceof Node) {
+                        throw new \RuntimeException(
+                            \sprintf('No node found for nodeAggregateId %s.', $nodeAggregateId)
+                        );
+                    }
+                    NodeRemoval::assertRemovable($node, $workspace);
+                    $path = $node->getPath();
+                    $this->removeNodeFromWorkspace($node);
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'path' => $path,
+                        'nodeTypeName' => $node->getNodeTypeName(),
+                        'success' => true,
+                    ];
+                } catch (\Throwable $exception) {
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'success' => false,
+                        'message' => $exception->getMessage(),
+                    ];
                 }
-                NodeRemoval::assertRemovable($node, $workspace);
-                $path = $node->getPath();
-                $this->removeNodeFromWorkspace($node);
-                $result[] = [
-                    'nodeAggregateId' => $nodeAggregateId,
-                    'path' => $path,
-                    'nodeTypeName' => $node->getNodeTypeName(),
-                    'success' => true,
-                ];
-            } catch (\Throwable $exception) {
+            }
+        } catch (\Throwable $exception) {
+            // Nothing was removed: every requested node is reported as failed with the reason,
+            // so that the caller learns which ones it has to send again.
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
                 $result[] = [
                     'nodeAggregateId' => $nodeAggregateId,
                     'success' => false,
@@ -251,7 +269,7 @@ class AgentWorkspaceCapabilities
         }
 
         return [
-            'workspace' => $this->agentWorkspaceResolver->getWorkspaceName(),
+            'workspace' => $workspaceName,
             'removedCount' => \count(\array_filter($result, static fn (array $entry): bool => $entry['success'])),
             'results' => $result,
         ];
@@ -294,30 +312,39 @@ class AgentWorkspaceCapabilities
         #[Schema(type: 'integer', description: 'Upper bound on the number of returned changes.', minimum: 1)]
         int $limit = 200,
     ): array {
-        $workspace = $this->agentWorkspaceResolver->getWorkspace();
-        $baseWorkspace = $workspace->getBaseWorkspace();
-        $changes = [];
+        try {
+            // Inside the try, because the workspace of the agent is resolved here: an agent
+            // without a workspace has to be told so, not to receive an error of the tool call.
+            $workspace = $this->agentWorkspaceResolver->getWorkspace();
+            $baseWorkspace = $workspace->getBaseWorkspace();
+            $changes = [];
 
-        foreach ($this->publishingService->getUnpublishedNodes($workspace) as $node) {
-            if (\count($changes) >= $limit) {
-                break;
+            foreach ($this->publishingService->getUnpublishedNodes($workspace) as $node) {
+                if (\count($changes) >= $limit) {
+                    break;
+                }
+                if (!$node instanceof Node) {
+                    continue;
+                }
+                $changes[] = $this->describeChange($node, $baseWorkspace);
             }
-            if (!$node instanceof Node) {
-                continue;
-            }
-            $changes[] = $this->describeChange($node, $baseWorkspace);
+
+            $totalCount = $this->publishingService->getUnpublishedNodesCount($workspace);
+
+            return [
+                'workspace' => $workspace->getName(),
+                'baseWorkspace' => $baseWorkspace?->getName(),
+                'changes' => $changes,
+                'returnedCount' => \count($changes),
+                'totalCount' => $totalCount,
+                'truncated' => $totalCount > \count($changes),
+            ];
+        } catch (\Throwable $exception) {
+            return [
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ];
         }
-
-        $totalCount = $this->publishingService->getUnpublishedNodesCount($workspace);
-
-        return [
-            'workspace' => $workspace->getName(),
-            'baseWorkspace' => $baseWorkspace?->getName(),
-            'changes' => $changes,
-            'returnedCount' => \count($changes),
-            'totalCount' => $totalCount,
-            'truncated' => $totalCount > \count($changes),
-        ];
     }
 
     /**
@@ -362,41 +389,59 @@ class AgentWorkspaceCapabilities
         #[Schema(type: 'boolean', description: 'Revert every change in the workspace instead of the given selection.')]
         bool $discardAll = false,
         #[Schema(
-            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions. Both the object form and the URL-encoded JSON string form are accepted.',
+            description: 'The dimension space point to write in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions. Both the object form and the URL-encoded JSON string form are accepted. An omitted point is the empty point, so it only works for an installation without content dimensions - everywhere else it is answered with an error that names the points you can use, and nothing is removed or reverted.',
         )]
         string|array $dimensionSpacePoint = [],
     ): array {
-        $workspace = $this->agentWorkspaceResolver->getWorkspace();
         $result = [];
+        $workspaceName = null;
 
-        if ($discardAll) {
-            $this->publishingService->discardAllNodes($workspace);
-            $result[] = [
-                'discardAll' => true,
-                'success' => true,
-            ];
+        try {
+            // Inside the try, because the workspace and the dimension space point are resolved
+            // here: a point this installation does not allow has to be reported like a refused
+            // revert, not as an error of the tool call.
+            $workspaceName = $this->agentWorkspaceResolver->getWorkspaceName();
+            $workspace = $this->agentWorkspaceResolver->getWorkspace();
 
-            return [
-                'workspace' => $workspace->getName(),
-                'results' => $result,
-            ];
-        }
-
-        $contentContext = $this->contentContextFactory->getWritingContentContext(MCPContentContextFactory::decodeDimensionSpacePoint($dimensionSpacePoint));
-        foreach ($nodeAggregateIds as $nodeAggregateId) {
-            try {
-                $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
-                if (!$node instanceof Node) {
-                    throw new \RuntimeException(
-                        \sprintf('No node found for nodeAggregateId %s.', $nodeAggregateId)
-                    );
-                }
-                $this->discardNodeWithItsChildren($node);
+            if ($discardAll) {
+                $this->publishingService->discardAllNodes($workspace);
                 $result[] = [
-                    'nodeAggregateId' => $nodeAggregateId,
+                    'discardAll' => true,
                     'success' => true,
                 ];
-            } catch (\Throwable $exception) {
+
+                return [
+                    'workspace' => $workspaceName,
+                    'results' => $result,
+                ];
+            }
+
+            $contentContext = $this->contentContextFactory->getWritingContentContext(MCPContentContextFactory::decodeDimensionSpacePoint($dimensionSpacePoint));
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
+                try {
+                    $node = $contentContext->getNodeByIdentifier($nodeAggregateId);
+                    if (!$node instanceof Node) {
+                        throw new \RuntimeException(
+                            \sprintf('No node found for nodeAggregateId %s.', $nodeAggregateId)
+                        );
+                    }
+                    $this->discardNodeWithItsChildren($node);
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'success' => true,
+                    ];
+                } catch (\Throwable $exception) {
+                    $result[] = [
+                        'nodeAggregateId' => $nodeAggregateId,
+                        'success' => false,
+                        'message' => $exception->getMessage(),
+                    ];
+                }
+            }
+        } catch (\Throwable $exception) {
+            // Nothing was reverted: every requested node is reported as failed with the reason,
+            // so that the caller learns which ones it has to send again.
+            foreach ($nodeAggregateIds as $nodeAggregateId) {
                 $result[] = [
                     'nodeAggregateId' => $nodeAggregateId,
                     'success' => false,
@@ -406,7 +451,7 @@ class AgentWorkspaceCapabilities
         }
 
         return [
-            'workspace' => $workspace->getName(),
+            'workspace' => $workspaceName,
             'results' => $result,
         ];
     }
