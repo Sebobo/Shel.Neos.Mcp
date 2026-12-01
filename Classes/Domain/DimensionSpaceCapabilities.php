@@ -22,7 +22,7 @@ class DimensionSpaceCapabilities
      */
     #[McpTool(
         name: 'dimensionspace',
-        description: 'A list of all dimension space points that this installation allows, as objects. Content can be varied in across multiple dimensions. Each allowed combination of values of such dimensions is called a dimension space point. Call this once before your first query: it is the only authoritative list, and the other tools expect one of the points it reports, URL-encoded. If this installation defines no content dimensions, the list is a single empty object, {}.',
+        description: 'A list of all dimension space points that this installation allows, as objects. Content can be varied in across multiple dimensions. Each allowed combination of values of such dimensions is called a dimension space point. Call this once before your first query: it is the only authoritative list, and the other tools expect one of the points it reports, as an object. The value of a point is the dimension value this installation has - not a language code, not the label of a preset - so copy a point from here unchanged. If this installation defines no content dimensions, the list is a single empty object, {}.',
         annotations: new ToolAnnotations(
             readOnlyHint: true,
             destructiveHint: false,
@@ -48,7 +48,7 @@ class DimensionSpaceCapabilities
         return [
             'uri' => 'dimensionspace://show',
             'name' => 'Dimension Space',
-            'description' => 'A list of the dimension space points that this installation allows. Call this before your first query and pass one of these points, URL-encoded, to the other tools. If this installation defines no content dimensions, the list holds a single empty object, {}',
+            'description' => 'A list of the dimension space points that this installation allows. Call this before your first query and pass one of these points to the other tools. If this installation defines no content dimensions, the list holds a single empty object, {}',
             'mimeType' => 'application/json',
             'text' => \json_encode($points),
         ];

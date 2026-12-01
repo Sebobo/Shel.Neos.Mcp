@@ -234,9 +234,12 @@ class ContentRepositoryWritingCapabilities
         ?string $nodeName = null,
         array $references = [],
     ): array {
-        $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
         $result = [];
         try {
+            // Inside the try, because the dimension space point is resolved here: a point this
+            // installation does not allow has to be reported like any other rejected command,
+            // not as an error of the tool call.
+            $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
             $parentNode = $this->requireNode($contentContext, $parentNodeAggregateId);
             $nodeType = $this->nodeTypeManager->getNodeType($nodeTypeName);
             // Before the node exists, and before the values: the content repository does not
@@ -302,9 +305,12 @@ class ContentRepositoryWritingCapabilities
         array $originDimensionSpacePoint,
         array $propertyValues,
     ): array {
-        $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
         $result = [];
         try {
+            // Inside the try, because the dimension space point is resolved here: a point this
+            // installation does not allow has to be reported like any other rejected command,
+            // not as an error of the tool call.
+            $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
             $node = $this->requireNode($contentContext, $nodeAggregateId);
             $this->requireValidPropertyValues($node->getNodeType(), $propertyValues);
             $this->setProperties($node, $propertyValues);
@@ -335,9 +341,12 @@ class ContentRepositoryWritingCapabilities
         array $originDimensionSpacePoint,
         array $references,
     ): array {
-        $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
         $result = [];
         try {
+            // Inside the try, because the dimension space point is resolved here: a point this
+            // installation does not allow has to be reported like any other rejected command,
+            // not as an error of the tool call.
+            $contentContext = $this->contentContextFactory->getWritingContentContext($originDimensionSpacePoint);
             $node = $this->requireNode($contentContext, $nodeAggregateId);
             $this->setReferences($node, $references);
 

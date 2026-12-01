@@ -35,7 +35,7 @@ class QueryPatternsCapabilities
                 [
                     'id' => 'encode-dimension-space-point',
                     'requirement' => 'always',
-                    'message' => 'Dimension space point must be URL-encoded JSON, and it must be a point this installation actually allows. Call the dimensionspace tool once before your first query and pass one of the points it reports; do not invent dimension names or values. If the installation defines no content dimensions, the only valid point is an empty object ({}).',
+                    'message' => 'The dimension space point must be a point this installation actually allows, sent as an object. Call the dimensionspace tool once before your first query and pass one of the points it reports unchanged; do not invent dimension names or values - a language code and the label of a preset are not values. If the installation defines no content dimensions, the only valid point is an empty object ({}). A point that is missing or not allowed is rejected with an error that names the points you can use, and nothing is written, moved or removed.',
                 ],
                 [
                     'id' => 'prefer-children-over-descendants',
@@ -81,10 +81,10 @@ class QueryPatternsCapabilities
             'parameterFormats' => [
                 [
                     'parameter' => 'dimensionSpacePoint',
-                    'format' => 'object-or-urlencoded-json-object',
-                    'description' => 'A dimension space point as reported by the dimensionspace tool. Both the object form ({language: "de"}, or {} for an installation with no content dimensions) and the URL-encoded JSON string form (%7B%22language%22%3A%22de%22%7D) are accepted everywhere; the URL-encoded form is deprecated but kept for compatibility with the read and site tools. The examples below are illustrations of the encoding only - they are not values this installation necessarily has.',
-                    'exampleRaw' => '{"language":"de"}',
-                    'exampleEncoded' => '%7B%22language%22%3A%22de%22%7D',
+                    'format' => 'object',
+                    'description' => 'A dimension space point as reported by the dimensionspace tool, sent as an object: {"language":"<dimensionValue>"}. The placeholder stands for the value of such a point - the values are a property of the installation, and a language code or the label of a preset is not one of them, so copy a point from the dimensionspace tool unchanged. The commands of the write tools only accept the object form; some of the other tools also accept the URL-encoded JSON string form, which is deprecated.',
+                    'exampleRaw' => '{"language":"<dimensionValue>"}',
+                    'exampleEncoded' => '%7B%22language%22%3A%22%3CdimensionValue%3E%22%7D',
                     'exampleWhenNoDimensions' => [
                         'exampleRaw' => '{}',
                         'exampleEncoded' => '%7B%7D',

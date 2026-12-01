@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Shel\Neos\Mcp\Domain;
 
+use Neos\ContentRepository\Domain\Service\ContentDimensionCombinator;
 use Neos\ContentRepository\Domain\Service\ContentDimensionPresetSourceInterface;
 use Neos\Flow\Annotations as Flow;
 
@@ -15,12 +16,17 @@ use Neos\Flow\Annotations as Flow;
  * context. The point therefore has to be resolved against the values of the presets, not
  * against their identifiers: an installation defines the presets, but the values are what a
  * caller sees and passes on.
+ *
+ * Every message names the points the installation allows, because a caller that sent the
+ * wrong point has to be told what to send instead - the values of the presets are the thing
+ * it cannot guess, and they are a property of the installation.
  */
 #[Flow\Scope('singleton')]
 class DimensionSpacePointResolver
 {
     public function __construct(
         protected ContentDimensionPresetSourceInterface $contentDimensionPresetSource,
+        protected ContentDimensionCombinator $contentDimensionCombinator,
     ) {
     }
 
@@ -36,23 +42,23 @@ class DimensionSpacePointResolver
         foreach ($dimensionSpacePoint as $dimensionName => $dimensionValue) {
             if (!isset($presets[$dimensionName])) {
                 throw new \RuntimeException(\sprintf(
-                    'This installation has no content dimension "%s". %s Call the dimensionspace tool to get the'
-                    . ' dimension space points that can be used.',
+                    'This installation has no content dimension "%s". %s %s',
                     $dimensionName,
                     $presets === []
                         ? 'It defines no content dimensions at all, so the only valid dimension space point is an'
                         . ' empty object ({}).'
-                        : 'The dimensions it defines are: ' . \implode(', ', \array_keys($presets)) . '.'
+                        : 'The dimensions it defines are: ' . \implode(', ', \array_keys($presets)) . '.',
+                    $this->allowedPointsInstruction()
                 ), 1421329001);
             }
             $values = $this->valuesOfPreset($presets[$dimensionName]['presets'] ?? [], $dimensionValue);
             if ($values === null) {
                 throw new \RuntimeException(\sprintf(
-                    'The content dimension "%s" has no value "%s". The values it allows are: %s.'
-                    . ' Call the dimensionspace tool to get the dimension space points that can be used.',
+                    'The content dimension "%s" has no value "%s". The values it allows are: %s. %s',
                     $dimensionName,
                     \is_string($dimensionValue) ? $dimensionValue : \gettype($dimensionValue),
-                    \implode(', ', $this->allowedValues($presets[$dimensionName]['presets'] ?? []))
+                    \implode(', ', $this->allowedValues($presets[$dimensionName]['presets'] ?? [])),
+                    $this->allowedPointsInstruction()
                 ), 1421329002);
             }
             $dimensions[$dimensionName] = $values;
@@ -61,13 +67,56 @@ class DimensionSpacePointResolver
         $missingDimensions = \array_diff(\array_keys($presets), \array_keys($dimensionSpacePoint));
         if ($missingDimensions !== []) {
             throw new \RuntimeException(\sprintf(
-                'The dimension space point is incomplete, it does not cover %s.'
-                . ' Call the dimensionspace tool to get the dimension space points that can be used.',
-                \implode(', ', $missingDimensions)
+                'The dimension space point is incomplete, it does not cover %s. %s',
+                \implode(', ', $missingDimensions),
+                $this->allowedPointsInstruction()
             ), 1421329003);
         }
 
         return $dimensions;
+    }
+
+    /**
+     * The points this installation allows, as the dimensionspace tool reports them.
+     *
+     * The tool reduces every combination to the value of its preset, so the points are listed
+     * the same way here: a caller that has to correct its point is told the very values it
+     * can send, and they are the values of the presets - never their labels.
+     *
+     * @return list<string>
+     */
+    private function allowedPoints(): array
+    {
+        $points = [];
+        foreach ($this->contentDimensionCombinator->getAllAllowedCombinations() as $combination) {
+            $point = [];
+            foreach ($combination as $dimensionName => $dimensionValues) {
+                $point[$dimensionName] = \reset($dimensionValues);
+            }
+            $encoded = \json_encode($point === [] ? new \stdClass() : $point);
+            // A point is a map of strings, so the encoding does not fail; the fallback keeps
+            // the message readable if it ever does.
+            $points[] = $encoded === false ? '{}' : $encoded;
+        }
+
+        return $points;
+    }
+
+    /**
+     * The sentence that tells a caller which points it may use.
+     */
+    private function allowedPointsInstruction(): string
+    {
+        $points = $this->allowedPoints();
+        if ($points === []) {
+            return 'Call the dimensionspace tool to get the dimension space points that can be used.';
+        }
+
+        return \sprintf(
+            'The dimension space points this installation allows are: %s. Call the dimensionspace tool to get the'
+            . ' dimension space points that can be used.',
+            \implode(', ', $points)
+        );
     }
 
     /**
