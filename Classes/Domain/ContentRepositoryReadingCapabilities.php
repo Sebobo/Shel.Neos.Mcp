@@ -469,7 +469,7 @@ class ContentRepositoryReadingCapabilities
                 throw new \RuntimeException('entry node not found for given nodeAggregateId.');
             }
 
-            $walk = $this->collectSubtreeWalk(
+            $walk = $this->readPagination->collectSubtreeWalk(
                 contentContext: $contentContext,
                 currentNode: $entryNode,
                 nodeTypeFilter: $nodeTypeNames === [] ? '' : \implode(',', $nodeTypeNames),
@@ -488,7 +488,10 @@ class ContentRepositoryReadingCapabilities
                 $limit,
                 static fn (array $entry): array => [$entry['node']->getIndex(), $entry['node']->getIdentifier()]
             );
-            $subtree = $this->buildSubtreeFromWalk($page['nodes'], $limitToPropertyNames);
+            $subtree = $this->readPagination->buildSubtreeFromWalk(
+                $page['nodes'],
+                fn (Node $node): array => $this->serializeNode($node, $limitToPropertyNames),
+            );
 
             $result = [
                 'uri' => self::FIND_SUBTREE_URI,
@@ -534,6 +537,7 @@ class ContentRepositoryReadingCapabilities
         return [
             'aggregateId' => $node->getIdentifier(),
             'label' => $node->getLabel(),
+            'path' => $node->getPath(),
             'properties' => array_map(
                 fn (mixed $value): mixed => $this->serializePropertyValue($value),
                 array_filter(
@@ -585,96 +589,6 @@ class ContentRepositoryReadingCapabilities
         }
 
         return $value;
-    }
-
-    /**
-     * Walks the subtree of a node and returns the nodes in the order the walk visited them.
-     *
-     * The walk is flattened first and the tree is rebuilt from the flat list afterwards, so that
-     * the cursor and the limit mean the same thing here as in the list shaped reads: a position
-     * in the ordered sequence of the nodes below the entry node.
-     *
-     * The children are read through the repository and not through Node::getChildNodes(): that
-     * one reads from the first level node cache, which can hold an empty result for a path that
-     * does have children - the tool then reports a node as childless even though it is not.
-     *
-     * @param array<int,array{node: Node, level: int}> $walk
-     * @param int $level
-     * @param int $maximumLevels
-     * @return array<int,array{node: Node, level: int}>
-     */
-    private function collectSubtreeWalk(
-        ContentContext $contentContext,
-        Node $currentNode,
-        string $nodeTypeFilter,
-        int $level,
-        int $maximumLevels,
-        array $walk,
-    ): array {
-        $walk[] = ['node' => $currentNode, 'level' => $level];
-
-        if ($level >= $maximumLevels) {
-            return $walk;
-        }
-
-        foreach ($this->readPagination->findChildren($contentContext, $currentNode, $nodeTypeFilter) as $childNode) {
-            /** @var Node $childNode */
-            $walk = $this->collectSubtreeWalk(
-                contentContext: $contentContext,
-                currentNode: $childNode,
-                nodeTypeFilter: $nodeTypeFilter,
-                level: $level + 1,
-                maximumLevels: $maximumLevels,
-                walk: $walk,
-            );
-        }
-
-        return $walk;
-    }
-
-    /**
-     * Rebuilds the tree from the flat walk.
-     *
-     * The shape is the one the tool has always returned: a single object with level, node and
-     * children. When the cursor cut the walk in the middle, the first node that is left becomes
-     * the root of what is returned.
-     *
-     * @param array<int,array{node: Node, level: int}> $walk
-     * @param ?array<int,string> $limitToPropertyNames
-     * @return array<string,mixed>|null
-     */
-    private function buildSubtreeFromWalk(array $walk, ?array $limitToPropertyNames): ?array
-    {
-        if ($walk === []) {
-            return null;
-        }
-
-        $entries = \array_values($walk);
-        $position = 0;
-
-        /**
-         * Reads one node and everything below it. The walk is ordered and every entry knows its
-         * level, so the entries that follow a node and are deeper than it are its children -
-         * and the children of those follow in turn.
-         */
-        $build = function () use (&$build, &$position, $entries, $limitToPropertyNames): array {
-            $entry = $entries[$position];
-            $position++;
-
-            $subtree = [
-                'level' => $entry['level'],
-                'node' => $this->serializeNode($entry['node'], $limitToPropertyNames),
-                'children' => [],
-            ];
-
-            while ($position < \count($entries) && $entries[$position]['level'] > $entry['level']) {
-                $subtree['children'][] = $build();
-            }
-
-            return $subtree;
-        };
-
-        return $build();
     }
 
     private function resolveSingleValue(?string $value): ?string

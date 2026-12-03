@@ -131,6 +131,91 @@ final class ReadPagination
     }
 
     /**
+     * The nodes of a subtree, in the order of a depth first walk, each with the level it sits at.
+     *
+     * The walk is the flat shape of the tree: the tree itself is rebuilt from it by
+     * buildSubtreeFromWalk(), which needs the level of a node to know where the children of a
+     * node begin.
+     *
+     * The children are read through the repository and not through Node::getChildNodes(): that
+     * one reads from the first level node cache, which can hold an empty result for a path that
+     * does have children - the read then reports a node as childless even though it is not.
+     *
+     * @param array<int,array{node: Node, level: int}> $walk
+     * @return array<int,array{node: Node, level: int}>
+     */
+    public function collectSubtreeWalk(
+        ContentContext $contentContext,
+        Node $currentNode,
+        string $nodeTypeFilter,
+        int $level,
+        int $maximumLevels,
+        array $walk,
+    ): array {
+        $walk[] = ['node' => $currentNode, 'level' => $level];
+
+        if ($level >= $maximumLevels) {
+            return $walk;
+        }
+
+        foreach ($this->findChildren($contentContext, $currentNode, $nodeTypeFilter) as $childNode) {
+            /** @var Node $childNode */
+            $walk = $this->collectSubtreeWalk(
+                contentContext: $contentContext,
+                currentNode: $childNode,
+                nodeTypeFilter: $nodeTypeFilter,
+                level: $level + 1,
+                maximumLevels: $maximumLevels,
+                walk: $walk,
+            );
+        }
+
+        return $walk;
+    }
+
+    /**
+     * Rebuilds the tree from the flat walk.
+     *
+     * The walk is ordered and every entry knows its level, so the entries that follow a node and
+     * are deeper than it are its children - and the children of those follow in turn.
+     *
+     * The nodes are serialized by the caller, because the two workspaces serialize a node
+     * differently.
+     *
+     * @param array<int,array{node: Node, level: int}> $walk
+     * @param callable(Node):array<string,mixed> $serializeNode
+     * @return array<string,mixed>|null
+     */
+    public function buildSubtreeFromWalk(array $walk, callable $serializeNode): ?array
+    {
+        if ($walk === []) {
+            return null;
+        }
+
+        $entries = \array_values($walk);
+        $position = 0;
+
+        $build = function () use (&$build, &$position, $entries, $serializeNode): array {
+            $entry = $entries[$position];
+            $position++;
+
+            $subtree = [
+                'level' => $entry['level'],
+                'node' => $serializeNode($entry['node']),
+                'children' => [],
+            ];
+
+            while ($position < \count($entries) && $entries[$position]['level'] > $entry['level']) {
+                $subtree['children'][] = $build();
+            }
+
+            return $subtree;
+        };
+
+        return $build();
+    }
+
+    /**
      * The sort position of a node: its index, and its aggregate id as the tie breaker.
      *
      * @return callable(mixed):array{0: int, 1: string}

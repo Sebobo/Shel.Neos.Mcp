@@ -117,6 +117,8 @@ roles:
         permission: GRANT
       - privilegeTarget: 'Shel.Neos.Mcp:Capability.Tool.find-descendants-in-shared-workspace'
         permission: GRANT
+      - privilegeTarget: 'Shel.Neos.Mcp:Capability.Tool.find-subtree-in-shared-workspace'
+        permission: GRANT
 
       # The workspaces the agent may see and work in. It only reads, so an agent that may look at
       # the content may look at the workspaces around it.

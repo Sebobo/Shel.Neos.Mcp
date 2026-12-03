@@ -334,6 +334,107 @@ class SharedWorkspaceReadingCapabilities
     }
 
     /**
+     * A hierarchical subtree of a node in the workspace the agent hands over to.
+     *
+     * The shape is the one of find-subtree: a tree of level, node and children. It is the tool
+     * for the question "what is below this node, and how is it arranged" - for example which
+     * content collection of a document holds which content.
+     *
+     * @param array<string,string> $dimensionSpacePoint
+     * @param array<string,mixed> $cursor
+     * @return array<string,mixed>
+     */
+    #[Schema(properties: McpSchemaLibrary::PAGED_READ_TOOL_SCHEMA['properties'])]
+    #[McpTool(
+        name: 'find-subtree-in-shared-workspace',
+        description: 'A hierarchical subtree of a node in the workspace you hand over to - the shared review workspace, or the
+            topic workspace you are working on. It contains the node, its children and everything below them, as a tree
+            of level, node and children each.
+            Use this when the shape of the tree is what you need - for example to see which content collection of a
+            document holds which content. find-content-in-shared-workspace answers the same question in one flat list,
+            but without the hierarchy.
+            maximumLevels bounds how deep the hierarchy is walked and costs one query per visited node, so keep it
+            as small as the task allows. A content element of a document sits four levels below the document: the
+            document owns the content collection, the collection owns the layout root, the layout root owns the nested
+            collection of a column, and that one owns the content element.
+            The nodeTypeNames parameter accepts a single node type or a comma separated list, for example
+            "Neos.Neos:Document,Neos.Neos:Content". A node type also matches everything that extends it, so
+            "Neos.Neos:Document" returns document types like pages as well. To reduce response size, limit the
+            returned properties to the list of given names in limitToPropertyNames. To skip a parameter, provide an
+            asterisk (*) as value.
+            The result is capped: when more nodes follow, the result reports truncated and a nextCursor, and you
+            continue with that cursor as the cursor parameter. The cursor is a best effort resume position, not a
+            snapshot - nodes that are added to or removed from the subtree in between can change what the next page
+            holds.
+            This tool is read-only and does not modify anything.',
+        annotations: new ToolAnnotations(
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+            openWorldHint: false,
+        )
+    )]
+    public function findSubtreeInSharedWorkspace(
+        string $entryNodeAggregateId,
+        #[Schema(type: 'string', description: 'A single node type, a comma separated list, or * for any node type.')]
+        string $nodeTypeNames = '*',
+        #[Schema(type: 'integer', description: 'How many levels of the hierarchy are walked.', minimum: 0)]
+        int $maximumLevels = 3,
+        #[Schema(type: 'string', description: 'Comma separated list of property names to return, or * for all properties.')]
+        string $limitToPropertyNames = '*',
+        #[Schema(type: 'integer', description: 'Upper bound on the number of returned nodes.', minimum: 1)]
+        int $limit = ReadPagination::DEFAULT_LIMIT,
+        #[Schema(description: 'The nextCursor of a previous result, to continue where it stopped.')]
+        array $cursor = [],
+        #[Schema(
+            description: 'The dimension space point to read in. Pass a point this installation allows: call the dimensionspace tool to get the valid points, and use the empty object {} only if it reports that this installation has no content dimensions.',
+        )]
+        array $dimensionSpacePoint = [],
+    ): array {
+        return $this->read(
+            function ($contentContext) use ($entryNodeAggregateId, $nodeTypeNames, $maximumLevels, $limitToPropertyNames, $limit, $cursor): array {
+                $entryNode = $contentContext->getNodeByIdentifier($entryNodeAggregateId);
+                if (!$entryNode instanceof Node) {
+                    throw new \RuntimeException(\sprintf('No node found for nodeAggregateId %s.', $entryNodeAggregateId));
+                }
+
+                $walk = $this->readPagination->collectSubtreeWalk(
+                    contentContext: $contentContext,
+                    currentNode: $entryNode,
+                    nodeTypeFilter: $this->buildNodeTypeFilter($nodeTypeNames) ?? '',
+                    level: 0,
+                    maximumLevels: $maximumLevels,
+                    walk: [],
+                );
+
+                $walk = $this->readPagination->applyCursor(
+                    $walk,
+                    $cursor === [] ? null : $cursor,
+                    static fn (array $entry): array => [$entry['node']->getIndex(), $entry['node']->getIdentifier()]
+                );
+                $page = $this->readPagination->paginate(
+                    $walk,
+                    $limit,
+                    static fn (array $entry): array => [$entry['node']->getIndex(), $entry['node']->getIdentifier()]
+                );
+
+                $subtree = $this->readPagination->buildSubtreeFromWalk(
+                    $page['nodes'],
+                    fn (Node $node): array => $this->serializeNode($node, $limitToPropertyNames),
+                );
+
+                return [
+                    'returnedCount' => $page['returnedCount'],
+                    'truncated' => $page['truncated'],
+                    ReadPagination::CURSOR_KEY => $page[ReadPagination::CURSOR_KEY],
+                    'subtree' => $subtree,
+                ];
+            },
+            $dimensionSpacePoint
+        );
+    }
+
+    /**
      * Runs a read against the shared workspace and returns a plain payload.
      *
      * The error shape matches the read tools of this package (success/message) so that an
