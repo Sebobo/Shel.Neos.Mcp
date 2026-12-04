@@ -13,6 +13,10 @@ jobs:
   codestyle:
     runs-on: ubuntu-latest
 
+    env:
+      COMPOSER_AUTH: |
+        {"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}
+
     strategy:
       fail-fast: false
       matrix:
@@ -33,13 +37,10 @@ jobs:
           key: dependencies-composer-${{ hashFiles('composer.json') }}
 
       - name: Install dependencies
-        uses: php-actions/composer@v6
-        with:
-          php_version: ${{ matrix.php-versions }}
-          version: 2
+        run: composer install --no-interaction --no-progress
         env:
-          # the container user does not own the checkout, so composer cannot read the
-          # root package version from git; set it instead of whitelisting the directory
+          # The checkout of a pull request is shallow and detached, so the version of the
+          # root package cannot be derived from the tags of git.
           COMPOSER_ROOT_VERSION: dev-main
 
       - name: PHPStan
@@ -49,6 +50,8 @@ jobs:
     env:
       FLOW_CONTEXT: Testing
       FLOW_FOLDER: ../flow-base-distribution
+      COMPOSER_AUTH: |
+        {"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}
 
     runs-on: ubuntu-latest
     name: 'PHP functional tests'
