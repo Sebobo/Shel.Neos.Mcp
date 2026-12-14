@@ -9,6 +9,10 @@
 # tools only accept types from that set and the tests must not lean on an installation that
 # happens to mark the core types with it.
 #
+# The dated document carries a date and a reference: the two values that are not stored as they
+# are written, so the tests can check that a write of such a value is compared by what it means
+# and not by its identity.
+#
 # The last type stays outside the exposed set - it is what the tests use to check that a
 # create command naming a type the schema does not list is rejected.
 
@@ -22,6 +26,18 @@
   childNodes:
     main:
       type: 'Neos.Neos:ContentCollection'
+
+'Shel.Neos.Mcp:Testing:Document.Dated':
+  superTypes:
+    'Neos.Neos:Document': true
+    'Shel.Neos.Mcp:Mixin.MCPExposed': true
+  properties:
+    title:
+      type: string
+    publishedOn:
+      type: DateTime
+    relatedDocument:
+      type: reference
 
 'Shel.Neos.Mcp:Testing:Content.Text':
   superTypes:

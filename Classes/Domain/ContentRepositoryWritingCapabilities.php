@@ -27,6 +27,7 @@ class ContentRepositoryWritingCapabilities
         protected PropertyMapper $propertyMapper,
         protected NodePropertyValidation $nodePropertyValidation,
         protected ExposedNodeTypes $exposedNodeTypes,
+        protected PropertyValueComparison $propertyValueComparison,
     ) {
     }
 
@@ -390,6 +391,9 @@ class ContentRepositoryWritingCapabilities
         $nodeType = $node->getNodeType();
         foreach ($properties as $propertyName => $propertyValue) {
             if ($this->isNodeStateProperty($propertyName)) {
+                if ($this->nodeStateIsUnchanged($node, $propertyName, $propertyValue)) {
+                    continue;
+                }
                 $this->setNodeStateProperty($node, $propertyName, $propertyValue);
                 continue;
             }
@@ -398,8 +402,31 @@ class ContentRepositoryWritingCapabilities
                 throw new \Exception('References must be set as references, not properties.');
             }
             $propertyValue = $this->convertPropertyValue($propertyName, $expectedType, $propertyValue);
+            if ($this->propertyValueComparison->carriesNoDifference($node, $propertyName, $propertyValue)) {
+                continue;
+            }
             $node->setProperty($propertyName, $propertyValue);
         }
+    }
+
+    /**
+     * Whether the visibility state of the node is the state that is written.
+     *
+     * The content repository skips a visibility state that is already there - but only when both
+     * dates are DateTime objects, and the dates of this tool are DateTimeImmutable. A state that
+     * is written again therefore materializes the node, like a property that is written again.
+     */
+    private function nodeStateIsUnchanged(Node $node, string $propertyName, mixed $value): bool
+    {
+        $currentValue = $this->getNodeStateProperty($node, $propertyName);
+        if ($propertyName === 'hidden' || $propertyName === 'hiddenInIndex') {
+            return $currentValue === $this->convertNodeStateFlag($propertyName, $value);
+        }
+
+        return $this->propertyValueComparison->areEqual(
+            $currentValue,
+            $this->convertNodeStateDateTime($propertyName, $value)
+        );
     }
 
     /**
@@ -516,6 +543,9 @@ class ContentRepositoryWritingCapabilities
             }
             if ($expectedType === 'references' && is_string($propertyValue)) {
                 $propertyValue = [$propertyValue];
+            }
+            if ($this->propertyValueComparison->carriesNoDifference($node, $propertyName, $propertyValue)) {
+                continue;
             }
             $node->setProperty($propertyName, $propertyValue);
         }

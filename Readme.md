@@ -47,7 +47,9 @@ this:
 
 1. Somebody gives the agent a task - a brief, a list, a file.
 2. The agent works in its own workspace. Nothing of it is visible on the site, and nothing of
-   it is visible to the other users.
+   it is visible to the other users. A write of a value the node already has changes nothing:
+   the tools compare the value before they write it, so the agent leaves no change behind that
+   a reviewer cannot read.
 3. When a coherent unit is done - a finished page, not every single node edit - the agent
    hands that package over with `PublishOwnWorkspace`. It publishes into the workspace it is
    based on: the shared review workspace, or the topic workspace while it works on a topic.
